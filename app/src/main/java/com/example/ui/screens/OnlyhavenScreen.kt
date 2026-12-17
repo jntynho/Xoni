@@ -45,9 +45,7 @@ import com.example.ui.ScreenState
 import com.example.ui.components.AppMotion
 import com.example.ui.components.ElasticTabHorizontalPager
 import com.example.ui.components.HeaderActionIconButton
-import com.example.ui.components.OnlyhavenAccountBottomSheet
 import com.example.ui.components.OnlyhavenBookmarkBottomSheet
-import com.example.ui.components.OnlyhavenBrowserLoginSheet
 import com.example.ui.components.OnlyhavenCreatorsFilterBottomSheet
 import com.example.ui.components.OnlyhavenModelRow
 import com.example.ui.components.OnlyhavenModelRowSkeleton
@@ -129,15 +127,9 @@ fun OnlyhavenScreen(
         savedCreators.map { "${it.service}_${it.id}" }.toSet()
     }
     val savedPostKeys by viewModel.savedPostKeys.collectAsStateWithLifecycle()
-    val onlyhavenAccountSession by viewModel.onlyhavenAccountSession.collectAsStateWithLifecycle()
-    val onlyhavenAccountUiState by viewModel.onlyhavenAccountUiState.collectAsStateWithLifecycle()
-    val isOnlyhavenAccountSyncing by viewModel.isOnlyhavenAccountSyncing.collectAsStateWithLifecycle()
-    val supabaseSyncState by viewModel.supabaseSyncState.collectAsStateWithLifecycle()
 
     val currentSearchQuery = if (displayTab == 0) creatorSearchQuery else postSearchQuery
     var showSortMenu by remember { mutableStateOf(false) }
-    var showAccountSheet by remember { mutableStateOf(false) }
-    var showBrowserLoginSheet by remember { mutableStateOf(false) }
     var bookmarkSheetCreator by remember { mutableStateOf<OnlyhavenCreator?>(null) }
     var bookmarkSheetPost by remember { mutableStateOf<OnlyhavenMediaItem?>(null) }
     var isSearchExpanded by remember { mutableStateOf(currentSearchQuery.isNotEmpty()) }
@@ -252,8 +244,6 @@ fun OnlyhavenScreen(
 
     com.example.ui.components.SafeScreenBackHandler(
         enabled = bookmarkSheetCreator != null ||
-            showBrowserLoginSheet ||
-            showAccountSheet ||
             selectedPreviewPost != null ||
             isSearchExpanded ||
             currentSearchQuery.isNotEmpty()
@@ -263,8 +253,6 @@ fun OnlyhavenScreen(
                 bookmarkSheetCreator = null
                 bookmarkSheetPost = null
             }
-            showBrowserLoginSheet -> showBrowserLoginSheet = false
-            showAccountSheet -> showAccountSheet = false
             selectedPreviewPost != null -> selectedPreviewPost = null
             else -> {
                 if (displayTab == 0 && creatorSearchQuery.isNotEmpty()) {
@@ -440,8 +428,6 @@ fun OnlyhavenScreen(
                     hasActiveFilterDot = hasActiveFilterDot,
                     onOpenPawchive = { viewModel.navigateTo(ScreenState.Pawchive) },
                     onOpenSaved = { viewModel.navigateTo(ScreenState.OnlyhavenSavedCreators) },
-                    onOpenAccount = { showAccountSheet = true },
-                    isAccountLoggedIn = onlyhavenAccountSession.isLoggedIn,
                     searchPlaceholder = if (displayTab == 0) "Search creators..." else "Search posts...",
                     colors = settingsColors
                 )
@@ -988,35 +974,6 @@ fun OnlyhavenScreen(
                 )
             }
         }
-        if (showAccountSheet) {
-            OnlyhavenAccountBottomSheet(
-                session = onlyhavenAccountSession,
-                uiState = onlyhavenAccountUiState,
-                isSupabaseAuthenticated = supabaseSyncState.isAuthenticated,
-                isSyncingBookmarks = isOnlyhavenAccountSyncing,
-                onOpenBrowserSignIn = {
-                    showAccountSheet = false
-                    showBrowserLoginSheet = true
-                },
-                onSyncBookmarks = { viewModel.syncOnlyhavenAccountBookmarks() },
-                onPushLocalBookmarks = { viewModel.pushLocalBookmarksToOnlyhavenAccount() },
-                onSignOut = { viewModel.signOutOnlyhavenAccount() },
-                onClearStatus = { viewModel.clearOnlyhavenAccountStatus() },
-                onDismissRequest = { showAccountSheet = false },
-                colors = settingsColors
-            )
-        }
-
-        if (showBrowserLoginSheet) {
-            OnlyhavenBrowserLoginSheet(
-                onVerified = {
-                    showBrowserLoginSheet = false
-                    viewModel.onOnlyhavenBrowserLoginVerified()
-                },
-                onDismissRequest = { showBrowserLoginSheet = false },
-                colors = settingsColors
-            )
-        }
 
         bookmarkSheetCreator?.let { targetCreator ->
             val targetPost = bookmarkSheetPost
@@ -1033,8 +990,6 @@ fun OnlyhavenScreen(
                 onSetCreatorBookmarked = { bookmark ->
                     viewModel.setOnlyhavenCreatorBookmarked(targetCreator, bookmark)
                 },
-                accountSession = onlyhavenAccountSession,
-                onOpenBrowserSignIn = { showBrowserLoginSheet = true },
                 onDismissRequest = {
                     bookmarkSheetCreator = null
                     bookmarkSheetPost = null
@@ -1071,8 +1026,6 @@ internal fun OnlyhavenSettingsTopBar(
     hasActiveFilterDot: Boolean = false,
     onOpenPawchive: (() -> Unit)? = null,
     onOpenSaved: (() -> Unit)? = null,
-    onOpenAccount: (() -> Unit)? = null,
-    isAccountLoggedIn: Boolean = false,
     onBack: (() -> Unit)? = null,
     searchPlaceholder: String = "Search creators...",
     searchToggleTestTag: String = "onlyhaven_search_toggle_button",
@@ -1205,39 +1158,6 @@ internal fun OnlyhavenSettingsTopBar(
                                         imageVector = appIcon(AppIconRole.SORT),
                                         contentDescription = "Sort & Filter",
                                         tint = colors.textPrimary,
-                                        modifier = Modifier.size(iconSize)
-                                    )
-                                }
-                            }
-
-                            if (onOpenAccount != null) {
-                                HeaderActionIconButton(
-                                    onClick = onOpenAccount,
-                                    colors = colors,
-                                    modifier = Modifier.testTag("onlyhaven_account_button"),
-                                    overlay = if (isAccountLoggedIn) {
-                                        { showCircles ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(
-                                                        top = if (showCircles) 7.dp else 9.dp,
-                                                        end = if (showCircles) 7.dp else 9.dp
-                                                    )
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(accent)
-                                            )
-                                        }
-                                    } else null
-                                ) { iconSize, _ ->
-                                    Icon(
-                                        imageVector = appIcon(
-                                            if (isAccountLoggedIn) AppIconRole.VERIFIED else AppIconRole.ACTOR,
-                                            isActive = isAccountLoggedIn
-                                        ),
-                                        contentDescription = "OnlyHaven Account",
-                                        tint = if (isAccountLoggedIn) accent else colors.textPrimary,
                                         modifier = Modifier.size(iconSize)
                                     )
                                 }

@@ -114,9 +114,7 @@ fun OnlyhavenPreviewOverlay(
     // 1. Reactive StateFlow subscription guarantees 100% immediate UI updates on save/unsave
     val savedPostKeys by viewModel.savedPostKeys.collectAsStateWithLifecycle()
     val savedCreatorKeys by viewModel.savedCreatorKeys.collectAsStateWithLifecycle()
-    val onlyhavenAccountSession by viewModel.onlyhavenAccountSession.collectAsStateWithLifecycle()
     var showBookmarkSheet by remember { mutableStateOf(false) }
-    var showBrowserLoginSheet by remember { mutableStateOf(false) }
 
     var retainedPost by remember { mutableStateOf(parentPost) }
     LaunchedEffect(parentPost) {
@@ -626,8 +624,6 @@ fun OnlyhavenPreviewOverlay(
                         onSetCreatorBookmarked = { bookmark ->
                             viewModel.setOnlyhavenCreatorBookmarked(creator, bookmark)
                         },
-                        accountSession = onlyhavenAccountSession,
-                        onOpenBrowserSignIn = { showBrowserLoginSheet = true },
                         onDismissRequest = { showBookmarkSheet = false },
                         postMedia = postForBookmark,
                         isPostBookmarked = isPostSavedInSheet,
@@ -644,16 +640,6 @@ fun OnlyhavenPreviewOverlay(
                                 onCreatorClick(creator)
                             }
                         } else null
-                    )
-                }
-
-                if (showBrowserLoginSheet) {
-                    OnlyhavenBrowserLoginSheet(
-                        onVerified = {
-                            showBrowserLoginSheet = false
-                            viewModel.onOnlyhavenBrowserLoginVerified()
-                        },
-                        onDismissRequest = { showBrowserLoginSheet = false }
                     )
                 }
             }

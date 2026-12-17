@@ -100,9 +100,7 @@ import com.example.ui.components.AppTophead
 import com.example.ui.components.GroupedCard
 import com.example.ui.components.HeaderActionIconButton
 import com.example.ui.components.LocalScreenTransitionSettledState
-import com.example.ui.components.ManhwaAccountBottomSheet
 import com.example.ui.components.ManhwaBookmarkBottomSheet
-import com.example.ui.components.ManhwaBrowserLoginSheet
 import com.example.ui.components.NavIconType
 import com.example.ui.components.SafeScreenBackHandler
 import com.example.ui.components.ScrollToTopButton
@@ -178,18 +176,12 @@ fun ManhwaScreen(
 
     val savedManhwaKeys by viewModel.savedManhwaKeys.collectAsStateWithLifecycle()
     val savedManhwaItems by viewModel.savedManhwaItems.collectAsStateWithLifecycle()
-    val manhwaAccountSession by viewModel.manhwaAccountSession.collectAsStateWithLifecycle()
-    val manhwaAccountUiState by viewModel.manhwaAccountUiState.collectAsStateWithLifecycle()
-    val isManhwaAccountSyncing by viewModel.isManhwaAccountSyncing.collectAsStateWithLifecycle()
-    val supabaseSyncState by viewModel.supabaseSyncState.collectAsStateWithLifecycle()
     val activeDownloadCount by viewModel.manhwaActiveDownloadCount.collectAsStateWithLifecycle()
 
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var searchInput by rememberSaveable { mutableStateOf(currentSearchQuery) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var showVerifySheet by rememberSaveable { mutableStateOf(false) }
-    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
-    var showBrowserLoginSheet by rememberSaveable { mutableStateOf(false) }
     var hasAutoPromptedVerifyForSession by rememberSaveable { mutableStateOf(false) }
     var isManualRefreshing by remember { mutableStateOf(false) }
     var hasRequestedInitialLoad by rememberSaveable { mutableStateOf(false) }
@@ -246,8 +238,6 @@ fun ManhwaScreen(
         when {
             bookmarkTargetItem != null -> bookmarkTargetItem = null
             quickActionItem != null -> quickActionItem = null
-            showBrowserLoginSheet -> showBrowserLoginSheet = false
-            showAccountSheet -> showAccountSheet = false
             showVerifySheet -> showVerifySheet = false
             showFilterSheet -> showFilterSheet = false
             isSearchExpanded -> {
@@ -510,22 +500,6 @@ fun ManhwaScreen(
                         accent = accent,
                         onClick = { viewModel.selectManhwaSortOrder(order) },
                         modifier = Modifier.testTag("manhwa_sort_pill_${order.name.lowercase()}")
-                    )
-                }
-
-                item(key = "manhwa_account_chip") {
-                    val accountLabel = if (manhwaAccountSession.isLoggedIn) {
-                        manhwaAccountSession.displayName.ifBlank { manhwaAccountSession.username }.ifBlank { "Account" }
-                    } else {
-                        "Account"
-                    }
-                    ManhwaClientChip(
-                        label = accountLabel,
-                        iconRole = if (manhwaAccountSession.isLoggedIn) AppIconRole.VERIFIED else AppIconRole.ACTOR,
-                        selected = manhwaAccountSession.isLoggedIn,
-                        accent = accent,
-                        onClick = { showAccountSheet = true },
-                        modifier = Modifier.testTag("manhwa_account_chip")
                     )
                 }
 
@@ -1134,7 +1108,6 @@ fun ManhwaScreen(
             item = targetItem,
             isCurrentlySaved = isSaved,
             initialStatus = currentStatus,
-            accountSession = manhwaAccountSession,
             onSaveBookmark = { status ->
                 viewModel.saveManhwaBookmark(targetItem, status)
                 Toast.makeText(
@@ -1147,37 +1120,7 @@ fun ManhwaScreen(
                 viewModel.removeManhwaFromSaved(targetItem)
                 Toast.makeText(context, "Removed from Saved", Toast.LENGTH_SHORT).show()
             },
-            onOpenBrowserSignIn = { showBrowserLoginSheet = true },
             onDismissRequest = { bookmarkTargetItem = null },
-            colors = settingsColors
-        )
-    }
-
-    if (showAccountSheet) {
-        ManhwaAccountBottomSheet(
-            session = manhwaAccountSession,
-            uiState = manhwaAccountUiState,
-            isSupabaseAuthenticated = supabaseSyncState.isAuthenticated,
-            isSyncingBookmarks = isManhwaAccountSyncing,
-            onOpenBrowserSignIn = {
-                showAccountSheet = false
-                showBrowserLoginSheet = true
-            },
-            onRefreshBookmarks = { viewModel.refreshManhwaAccountBookmarks() },
-            onSignOut = { viewModel.signOutManhwaAccount() },
-            onClearStatus = { viewModel.clearManhwaAccountStatus() },
-            onDismissRequest = { showAccountSheet = false },
-            colors = settingsColors
-        )
-    }
-
-    if (showBrowserLoginSheet) {
-        ManhwaBrowserLoginSheet(
-            onVerified = {
-                showBrowserLoginSheet = false
-                viewModel.onManhwaBrowserLoginVerified()
-            },
-            onDismissRequest = { showBrowserLoginSheet = false },
             colors = settingsColors
         )
     }

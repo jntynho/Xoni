@@ -26,9 +26,7 @@ data class SupabaseUserProfile(
     val backgroundPosX: Float = 50f,
     val backgroundPosY: Float = 50f,
     val backgroundZoom: Float = 1.0f,
-    val ekentaiSessionJson: String = "",
-    val onlyhavenSessionJson: String = "",
-    val manhwaSessionJson: String = ""
+    val ekentaiSessionJson: String = ""
 )
 
 data class SupabaseSession(
@@ -47,9 +45,7 @@ data class SupabaseSession(
     val backgroundPosX: Float = 50f,
     val backgroundPosY: Float = 50f,
     val backgroundZoom: Float = 1.0f,
-    val ekentaiSessionJson: String = "",
-    val onlyhavenSessionJson: String = "",
-    val manhwaSessionJson: String = ""
+    val ekentaiSessionJson: String = ""
 )
 
 sealed class SupabaseAuthResult {
@@ -350,12 +346,6 @@ create trigger trg_archive_user_vault_before_update
         val ekentaiSession = meta?.optString("ekentai_session").orEmpty().trim()
             .takeIf { it.length <= 2048 }
             .orEmpty()
-        val onlyhavenSession = meta?.optString("onlyhaven_session").orEmpty().trim()
-            .takeIf { it.length <= 2048 }
-            .orEmpty()
-        val manhwaSession = meta?.optString("manhwa_session").orEmpty().trim()
-            .takeIf { it.length <= 2048 }
-            .orEmpty()
         return SupabaseUserProfile(
             username = cleanUsername,
             avatarUrl = url,
@@ -366,9 +356,7 @@ create trigger trg_archive_user_vault_before_update
             backgroundPosX = bgPosX,
             backgroundPosY = bgPosY,
             backgroundZoom = bgZoom,
-            ekentaiSessionJson = ekentaiSession,
-            onlyhavenSessionJson = onlyhavenSession,
-            manhwaSessionJson = manhwaSession
+            ekentaiSessionJson = ekentaiSession
         )
     }
 
@@ -467,41 +455,6 @@ create trigger trg_archive_user_vault_before_update
         }.toString()
     }
 
-    suspend fun updateUserMetadataSession(
-        projectUrl: String = DEFAULT_PROJECT_URL,
-        apiKey: String = DEFAULT_PUBLISHABLE_KEY,
-        accessToken: String,
-        metadataKey: String,
-        sessionJson: String
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        try {
-            val trimmed = sessionJson.trim()
-            if (trimmed.length > 2048) {
-                return@withContext Result.failure(
-                    IllegalArgumentException("Session payload is too large.")
-                )
-            }
-            val baseUrl = normalizeBaseUrl(projectUrl)
-            val key = normalizeApiKey(apiKey)
-            val bodyJson = buildMetadataKeyUpdateBody(metadataKey, trimmed)
-            val req = Request.Builder()
-                .url("$baseUrl/auth/v1/user")
-                .applySupabaseHeaders(apiKey = key, accessToken = accessToken)
-                .put(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
-                .build()
-
-            NetworkClient.okHttpClient.newCall(req).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
-                if (!resp.isSuccessful) {
-                    return@withContext Result.failure(IllegalStateException(parseErrorMessage(body, resp.code)))
-                }
-            }
-            Result.success(Unit)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            Result.failure(e)
-        }
-    }
 
     suspend fun resolveEmailByUsername(
         projectUrl: String = DEFAULT_PROJECT_URL,
@@ -657,9 +610,7 @@ create trigger trg_archive_user_vault_before_update
                                 backgroundPosX = profile.backgroundPosX,
                                 backgroundPosY = profile.backgroundPosY,
                                 backgroundZoom = profile.backgroundZoom,
-                                ekentaiSessionJson = profile.ekentaiSessionJson,
-                                onlyhavenSessionJson = profile.onlyhavenSessionJson,
-                                manhwaSessionJson = profile.manhwaSessionJson
+                                ekentaiSessionJson = profile.ekentaiSessionJson
                             )
                         )
                     )
@@ -829,9 +780,7 @@ create trigger trg_archive_user_vault_before_update
                             backgroundPosX = profile.backgroundPosX,
                             backgroundPosY = profile.backgroundPosY,
                             backgroundZoom = profile.backgroundZoom,
-                            ekentaiSessionJson = profile.ekentaiSessionJson,
-                            onlyhavenSessionJson = profile.onlyhavenSessionJson,
-                            manhwaSessionJson = profile.manhwaSessionJson
+                            ekentaiSessionJson = profile.ekentaiSessionJson
                         )
                     )
                 )
@@ -913,9 +862,7 @@ create trigger trg_archive_user_vault_before_update
                         backgroundPosX = profile.backgroundPosX,
                         backgroundPosY = profile.backgroundPosY,
                         backgroundZoom = profile.backgroundZoom,
-                        ekentaiSessionJson = profile.ekentaiSessionJson,
-                        onlyhavenSessionJson = profile.onlyhavenSessionJson,
-                        manhwaSessionJson = profile.manhwaSessionJson
+                        ekentaiSessionJson = profile.ekentaiSessionJson
                     )
                 )
             }
@@ -1030,9 +977,7 @@ create trigger trg_archive_user_vault_before_update
                         backgroundPosX = profile.backgroundPosX,
                         backgroundPosY = profile.backgroundPosY,
                         backgroundZoom = profile.backgroundZoom,
-                        ekentaiSessionJson = profile.ekentaiSessionJson,
-                        onlyhavenSessionJson = profile.onlyhavenSessionJson,
-                        manhwaSessionJson = profile.manhwaSessionJson
+                        ekentaiSessionJson = profile.ekentaiSessionJson
                     )
                 )
             }

@@ -557,8 +557,20 @@ object CloudSyncSafetyEngine {
         fun creatorKey(c: OnlyhavenCreator): String =
             "${c.service.trim().lowercase()}_${c.id.trim().lowercase()}"
 
-        fun mergeCreatorEntry(existing: OnlyhavenCreator, incoming: OnlyhavenCreator): OnlyhavenCreator =
-            existing.copy(
+        fun mergeCreatorEntry(
+            existing: OnlyhavenCreator,
+            incoming: OnlyhavenCreator,
+            isPawchive: Boolean
+        ): OnlyhavenCreator {
+            val earliestSavedAt = minOf(
+                existing.savedAt.takeIf { it > 0L } ?: incoming.savedAt,
+                incoming.savedAt.takeIf { it > 0L } ?: existing.savedAt
+            )
+            if (!isPawchive) {
+                return com.example.network.OnlyhavenScraper.mergeCreator(existing, incoming)
+                    .copy(savedAt = earliestSavedAt)
+            }
+            return existing.copy(
                 displayName = existing.displayName.ifBlank { incoming.displayName },
                 profileUrl = existing.profileUrl.ifBlank { incoming.profileUrl },
                 avatarUrl = existing.avatarUrl.ifBlank { incoming.avatarUrl },
@@ -566,11 +578,9 @@ object CloudSyncSafetyEngine {
                 postCount = maxOf(existing.postCount, incoming.postCount),
                 videoCount = maxOf(existing.videoCount, incoming.videoCount),
                 imageCount = maxOf(existing.imageCount, incoming.imageCount),
-                savedAt = minOf(
-                    existing.savedAt.takeIf { it > 0L } ?: incoming.savedAt,
-                    incoming.savedAt.takeIf { it > 0L } ?: existing.savedAt
-                )
+                savedAt = earliestSavedAt
             )
+        }
 
         for (c in local.savedOnlyhavenCreators) {
             val targetMap = if (com.example.network.PawchiveScraper.isPawchiveCreator(c)) pawchiveCreatorsByKey else creatorsByKey
@@ -581,13 +591,14 @@ object CloudSyncSafetyEngine {
         }
         for (c in remote.savedOnlyhavenCreators) {
             val key = creatorKey(c)
-            val targetMap = if (com.example.network.PawchiveScraper.isPawchiveCreator(c)) pawchiveCreatorsByKey else creatorsByKey
+            val isPawchive = com.example.network.PawchiveScraper.isPawchiveCreator(c)
+            val targetMap = if (isPawchive) pawchiveCreatorsByKey else creatorsByKey
             val existing = targetMap[key]
             if (existing == null) {
                 targetMap[key] = c
                 addedFromRemote++
             } else {
-                targetMap[key] = mergeCreatorEntry(existing, c)
+                targetMap[key] = mergeCreatorEntry(existing, c, isPawchive = isPawchive)
             }
         }
         for (c in remote.savedPawchiveCreators) {
@@ -597,7 +608,7 @@ object CloudSyncSafetyEngine {
                 pawchiveCreatorsByKey[key] = c
                 addedFromRemote++
             } else {
-                pawchiveCreatorsByKey[key] = mergeCreatorEntry(existing, c)
+                pawchiveCreatorsByKey[key] = mergeCreatorEntry(existing, c, isPawchive = true)
             }
         }
 
@@ -609,15 +620,25 @@ object CloudSyncSafetyEngine {
             return "${p.creatorService.trim().lowercase()}_${pid.trim().lowercase()}"
         }
 
-        fun mergePostEntry(existing: OnlyhavenSavedPost, incoming: OnlyhavenSavedPost): OnlyhavenSavedPost =
-            existing.copy(
+        fun mergePostEntry(
+            existing: OnlyhavenSavedPost,
+            incoming: OnlyhavenSavedPost,
+            isPawchive: Boolean
+        ): OnlyhavenSavedPost {
+            val earliestSavedAt = minOf(
+                existing.savedAt.takeIf { it > 0L } ?: incoming.savedAt,
+                incoming.savedAt.takeIf { it > 0L } ?: existing.savedAt
+            )
+            if (!isPawchive) {
+                return com.example.network.OnlyhavenScraper.mergeSavedPost(existing, incoming)
+                    .copy(savedAt = earliestSavedAt)
+            }
+            return existing.copy(
                 creatorAvatarUrl = existing.creatorAvatarUrl.ifBlank { incoming.creatorAvatarUrl },
                 creatorDisplayName = existing.creatorDisplayName.ifBlank { incoming.creatorDisplayName },
-                savedAt = minOf(
-                    existing.savedAt.takeIf { it > 0L } ?: incoming.savedAt,
-                    incoming.savedAt.takeIf { it > 0L } ?: existing.savedAt
-                )
+                savedAt = earliestSavedAt
             )
+        }
 
         for (p in local.savedOnlyhavenPosts) {
             val targetMap = if (com.example.network.PawchiveScraper.isPawchiveSavedPost(p)) pawchivePostsByKey else postsByKey
@@ -628,13 +649,14 @@ object CloudSyncSafetyEngine {
         }
         for (p in remote.savedOnlyhavenPosts) {
             val key = postKey(p)
-            val targetMap = if (com.example.network.PawchiveScraper.isPawchiveSavedPost(p)) pawchivePostsByKey else postsByKey
+            val isPawchive = com.example.network.PawchiveScraper.isPawchiveSavedPost(p)
+            val targetMap = if (isPawchive) pawchivePostsByKey else postsByKey
             val existing = targetMap[key]
             if (existing == null) {
                 targetMap[key] = p
                 addedFromRemote++
             } else {
-                targetMap[key] = mergePostEntry(existing, p)
+                targetMap[key] = mergePostEntry(existing, p, isPawchive = isPawchive)
             }
         }
         for (p in remote.savedPawchivePosts) {
@@ -644,7 +666,7 @@ object CloudSyncSafetyEngine {
                 pawchivePostsByKey[key] = p
                 addedFromRemote++
             } else {
-                pawchivePostsByKey[key] = mergePostEntry(existing, p)
+                pawchivePostsByKey[key] = mergePostEntry(existing, p, isPawchive = true)
             }
         }
 
@@ -713,6 +735,7 @@ object CloudSyncSafetyEngine {
                     seriesUrl = existing.seriesUrl.ifBlank { m.seriesUrl },
                     latestChapter = existing.latestChapter.ifBlank { m.latestChapter },
                     rating = existing.rating.ifBlank { m.rating },
+                    bookmarkStatus = existing.bookmarkStatus.ifBlank { m.bookmarkStatus },
                     savedAt = minOf(
                         existing.savedAt.takeIf { it > 0L } ?: m.savedAt,
                         m.savedAt.takeIf { it > 0L } ?: existing.savedAt

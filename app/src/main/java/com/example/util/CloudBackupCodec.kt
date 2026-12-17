@@ -1072,7 +1072,6 @@ object CloudBackupCodec {
                 if (m.rating.isNotBlank()) obj.put("rt", m.rating)
                 if (m.savedAt > 0L) obj.put("sa", m.savedAt)
                 if (m.bookmarkStatus.isNotBlank() && m.bookmarkStatus != "reading") obj.put("bs", m.bookmarkStatus)
-                if (m.syncedToAccount) obj.put("sr", true)
                 msArr.put(obj)
             }
             compactRoot.put("ms", msArr)
@@ -2121,8 +2120,7 @@ object CloudBackupCodec {
                             latestChapter = obj.optString("lc", "").trim(),
                             rating = obj.optString("rt", "").trim(),
                             savedAt = obj.optLong("sa", fallbackBaseTime - i * 1000L),
-                            bookmarkStatus = obj.optString("bs", "reading").trim().ifBlank { "reading" },
-                            syncedToAccount = obj.optBoolean("sr", false)
+                            bookmarkStatus = obj.optString("bs", "reading").trim().ifBlank { "reading" }
                         )
                     )
                 }

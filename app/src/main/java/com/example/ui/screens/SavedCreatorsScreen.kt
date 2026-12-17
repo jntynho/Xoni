@@ -10,24 +10,17 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,9 +34,7 @@ import com.example.ui.components.AppMotion
 import com.example.ui.components.ElasticTabHorizontalPager
 import com.example.ui.components.GroupedCard
 import com.example.ui.components.LocalBottomSheetDismiss
-import com.example.ui.components.OnlyhavenAccountBottomSheet
 import com.example.ui.components.OnlyhavenBookmarkBottomSheet
-import com.example.ui.components.OnlyhavenBrowserLoginSheet
 import com.example.ui.components.OnlyhavenMediaGridItem
 import com.example.ui.components.OnlyhavenModelRow
 import com.example.ui.components.OnlyhavenPreviewOverlay
@@ -168,10 +159,6 @@ fun SavedCreatorsScreen(
     val allSavedPosts by viewModel.savedOnlyhavenPosts.collectAsStateWithLifecycle()
     val savedCreatorKeys by viewModel.savedCreatorKeys.collectAsStateWithLifecycle()
     val savedPostKeys by viewModel.savedPostKeys.collectAsStateWithLifecycle()
-    val onlyhavenAccountSession by viewModel.onlyhavenAccountSession.collectAsStateWithLifecycle()
-    val onlyhavenAccountUiState by viewModel.onlyhavenAccountUiState.collectAsStateWithLifecycle()
-    val isOnlyhavenAccountSyncing by viewModel.isOnlyhavenAccountSyncing.collectAsStateWithLifecycle()
-    val supabaseSyncState by viewModel.supabaseSyncState.collectAsStateWithLifecycle()
     val savedCreators = remember(allSavedCreators) {
         allSavedCreators.filterNot { com.example.network.PawchiveScraper.isPawchiveCreator(it) }
     }
@@ -196,21 +183,11 @@ fun SavedCreatorsScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearchExpanded by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
-    var showAccountSheet by remember { mutableStateOf(false) }
-    var showBrowserLoginSheet by remember { mutableStateOf(false) }
     var bookmarkSheetCreator by remember { mutableStateOf<OnlyhavenCreator?>(null) }
     var bookmarkSheetPost by remember { mutableStateOf<OnlyhavenMediaItem?>(null) }
 
-    var hasAutoSyncedOnEnter by remember { mutableStateOf(false) }
-    LaunchedEffect(onlyhavenAccountSession.isLoggedIn) {
-        if (onlyhavenAccountSession.isLoggedIn) {
-            if (!hasAutoSyncedOnEnter && !isOnlyhavenAccountSyncing) {
-                hasAutoSyncedOnEnter = true
-                viewModel.syncOnlyhavenAccountBookmarks(silent = true)
-            }
-        } else {
-            viewModel.repairSavedOnlyhavenPlaceholdersIfNeeded()
-        }
+    LaunchedEffect(Unit) {
+        viewModel.repairSavedOnlyhavenPlaceholdersIfNeeded()
     }
 
     val filteredCreators = remember(savedCreators, searchQuery, currentSort) {
@@ -307,8 +284,6 @@ fun SavedCreatorsScreen(
                 bookmarkSheetCreator = null
                 bookmarkSheetPost = null
             }
-            showBrowserLoginSheet -> showBrowserLoginSheet = false
-            showAccountSheet -> showAccountSheet = false
             else -> com.example.ui.components.handleScreenBack(
                 hasActiveOverlay = selectedPreviewPost != null,
                 onDismissOverlay = { selectedPreviewPost = null },
@@ -349,8 +324,6 @@ fun SavedCreatorsScreen(
                         }
                     },
                     onOpenSort = { showSortSheet = true },
-                    onOpenAccount = { showAccountSheet = true },
-                    isAccountLoggedIn = onlyhavenAccountSession.isLoggedIn,
                     onBack = {
                         com.example.ui.components.handleScreenBack(
                             hasActiveOverlay = selectedPreviewPost != null,
@@ -392,152 +365,7 @@ fun SavedCreatorsScreen(
                     pagerState = pagerState
                 )
 
-                // Compact M3 Account Sync Strip (Browser-Only Sign-In)
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = SettingsTokens.PageGutter, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val loggedIn = onlyhavenAccountSession.isLoggedIn
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp)
-                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
-                            .background(settingsColors.cardContainer)
-                            .clickable(role = Role.Button) { showAccountSheet = true }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
-                            .testTag("onlyhaven_saved_account_pill"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = appIcon(
-                                if (loggedIn) AppIconRole.VERIFIED else AppIconRole.LANGUAGE_WEB
-                            ),
-                            contentDescription = null,
-                            tint = if (loggedIn) accent else settingsColors.textSecondary,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp)
-                        ) {
-                            Text(
-                                text = if (loggedIn) {
-                                    onlyhavenAccountSession.username.ifBlank { "OnlyHaven Member" }
-                                } else {
-                                    "OnlyHaven Account"
-                                },
-                                color = settingsColors.textPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (loggedIn) {
-                                    "Synced with cum.st • Pull down to refresh"
-                                } else {
-                                    "Sign in via Browser to sync cum.st bookmarks"
-                                },
-                                color = settingsColors.textSecondary,
-                                fontSize = 11.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .height(30.dp)
-                                .clip(CircleShape)
-                                .background(if (loggedIn) settingsColors.buttonContainer else accent)
-                                .clickable(role = Role.Button) {
-                                    if (loggedIn) {
-                                        if (!isOnlyhavenAccountSyncing) {
-                                            viewModel.syncOnlyhavenAccountBookmarks()
-                                        }
-                                    } else {
-                                        showBrowserLoginSheet = true
-                                    }
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("onlyhaven_saved_account_action_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isOnlyhavenAccountSyncing) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            } else {
-                                Text(
-                                    text = if (loggedIn) "Sync" else "Sign In",
-                                    color = if (loggedIn) settingsColors.textPrimary else Color.White,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                val ohStatusMsg = onlyhavenAccountUiState.errorMessage ?: onlyhavenAccountUiState.statusMessage
-                if (!ohStatusMsg.isNullOrBlank()) {
-                    val isErr = !onlyhavenAccountUiState.errorMessage.isNullOrBlank()
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 600.dp)
-                            .padding(horizontal = SettingsTokens.PageGutter, vertical = 2.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(settingsColors.fieldContainer)
-                            .clickable(role = Role.Button) {
-                                if (isErr && !onlyhavenAccountSession.isLoggedIn) {
-                                    showBrowserLoginSheet = true
-                                } else {
-                                    viewModel.clearOnlyhavenAccountStatus()
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("onlyhaven_saved_sync_banner"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = ohStatusMsg,
-                            color = if (isErr) settingsColors.danger else settingsColors.textPrimary,
-                            fontSize = 12.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                // Tab Content Area with Pull-to-Refresh Sync
-                val pullRefreshState = rememberPullToRefreshState()
-                PullToRefreshBox(
-                    state = pullRefreshState,
-                    isRefreshing = isOnlyhavenAccountSyncing,
-                    onRefresh = {
-                        if (onlyhavenAccountSession.isLoggedIn) {
-                            viewModel.syncOnlyhavenAccountBookmarks(silent = false)
-                        } else {
-                            showAccountSheet = true
-                        }
-                    },
-                    indicator = {
-                        PullToRefreshDefaults.Indicator(
-                            state = pullRefreshState,
-                            isRefreshing = isOnlyhavenAccountSyncing,
-                            containerColor = settingsColors.cardContainer,
-                            color = accent,
-                            modifier = Modifier.align(Alignment.TopCenter)
-                        )
-                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
@@ -643,15 +471,11 @@ fun SavedCreatorsScreen(
                                     ) {
                                         DirectoryEmptyStateCard(
                                             icon = appIcon(AppIconRole.GALLERY),
-                                            title = when {
-                                                searchQuery.isNotBlank() -> "No matching saved images"
-                                                isOnlyhavenAccountSyncing -> "Syncing saved images..."
-                                                else -> "No saved images yet"
-                                            },
-                                            subtitle = when {
-                                                searchQuery.isNotBlank() -> "Try a different search query."
-                                                isOnlyhavenAccountSyncing -> "Loading your bookmarked media from cum.st."
-                                                else -> "Images you save from creator profiles will appear here."
+                                            title = if (searchQuery.isNotBlank()) "No matching saved images" else "No saved images yet",
+                                            subtitle = if (searchQuery.isNotBlank()) {
+                                                "Try a different search query."
+                                            } else {
+                                                "Images you save from creator profiles will appear here."
                                             },
                                             colors = settingsColors,
                                             modifier = Modifier
@@ -716,15 +540,11 @@ fun SavedCreatorsScreen(
                                     ) {
                                         DirectoryEmptyStateCard(
                                             icon = appIcon(AppIconRole.VIDEOCAM),
-                                            title = when {
-                                                searchQuery.isNotBlank() -> "No matching saved videos"
-                                                isOnlyhavenAccountSyncing -> "Syncing saved videos..."
-                                                else -> "No saved videos yet"
-                                            },
-                                            subtitle = when {
-                                                searchQuery.isNotBlank() -> "Try a different search query."
-                                                isOnlyhavenAccountSyncing -> "Loading your bookmarked media from cum.st."
-                                                else -> "Videos you save from creator profiles will appear here."
+                                            title = if (searchQuery.isNotBlank()) "No matching saved videos" else "No saved videos yet",
+                                            subtitle = if (searchQuery.isNotBlank()) {
+                                                "Try a different search query."
+                                            } else {
+                                                "Videos you save from creator profiles will appear here."
                                             },
                                             colors = settingsColors,
                                             modifier = Modifier
@@ -898,36 +718,6 @@ fun SavedCreatorsScreen(
             }
         }
 
-        if (showAccountSheet) {
-            OnlyhavenAccountBottomSheet(
-                session = onlyhavenAccountSession,
-                uiState = onlyhavenAccountUiState,
-                isSupabaseAuthenticated = supabaseSyncState.isAuthenticated,
-                isSyncingBookmarks = isOnlyhavenAccountSyncing,
-                onOpenBrowserSignIn = {
-                    showAccountSheet = false
-                    showBrowserLoginSheet = true
-                },
-                onSyncBookmarks = { viewModel.syncOnlyhavenAccountBookmarks() },
-                onPushLocalBookmarks = { viewModel.pushLocalBookmarksToOnlyhavenAccount() },
-                onSignOut = { viewModel.signOutOnlyhavenAccount() },
-                onClearStatus = { viewModel.clearOnlyhavenAccountStatus() },
-                onDismissRequest = { showAccountSheet = false },
-                colors = settingsColors
-            )
-        }
-
-        if (showBrowserLoginSheet) {
-            OnlyhavenBrowserLoginSheet(
-                onVerified = {
-                    showBrowserLoginSheet = false
-                    viewModel.onOnlyhavenBrowserLoginVerified()
-                },
-                onDismissRequest = { showBrowserLoginSheet = false },
-                colors = settingsColors
-            )
-        }
-
         bookmarkSheetCreator?.let { targetCreator ->
             val targetPost = bookmarkSheetPost
             val isCreatorSaved = remember(targetCreator, savedCreatorKeys) {
@@ -943,8 +733,6 @@ fun SavedCreatorsScreen(
                 onSetCreatorBookmarked = { bookmark ->
                     viewModel.setOnlyhavenCreatorBookmarked(targetCreator, bookmark)
                 },
-                accountSession = onlyhavenAccountSession,
-                onOpenBrowserSignIn = { showBrowserLoginSheet = true },
                 onDismissRequest = {
                     bookmarkSheetCreator = null
                     bookmarkSheetPost = null

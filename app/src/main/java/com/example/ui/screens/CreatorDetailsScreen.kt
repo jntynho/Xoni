@@ -49,7 +49,6 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AppMotion
 import com.example.ui.components.GroupedCard
 import com.example.ui.components.OnlyhavenBookmarkBottomSheet
-import com.example.ui.components.OnlyhavenBrowserLoginSheet
 import com.example.ui.components.OnlyhavenMediaGridItem
 import com.example.ui.components.OnlyhavenPreviewOverlay
 import com.example.ui.components.ScrollToTopButton
@@ -95,7 +94,6 @@ fun CreatorDetailsScreen(
     var displayMode by rememberSaveable(creatorBaseKey) { mutableStateOf(OnlyhavenDisplayMode.COLLAGES) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showBookmarkSheet by remember { mutableStateOf(false) }
-    var showBrowserLoginSheet by remember { mutableStateOf(false) }
     var bookmarkTargetPost by remember { mutableStateOf<OnlyhavenMediaItem?>(null) }
 
     val creatorCacheKey = remember(creatorBaseKey, sortMode, isPawchiveCreator) {
@@ -110,7 +108,6 @@ fun CreatorDetailsScreen(
     var canLoadMore by rememberSaveable(creatorCacheKey) { mutableStateOf(cachedDetails?.canLoadMore ?: true) }
     val onlyhavenSavedKeys by viewModel.savedCreatorKeys.collectAsStateWithLifecycle()
     val savedPostKeys by viewModel.savedPostKeys.collectAsStateWithLifecycle()
-    val onlyhavenAccountSession by viewModel.onlyhavenAccountSession.collectAsStateWithLifecycle()
     val pawchiveSavedKeys by viewModel.savedPawchiveCreatorKeys.collectAsStateWithLifecycle()
     val isSaved = if (isPawchiveCreator) {
         pawchiveSavedKeys.contains("${creator.service}_${creator.id}")
@@ -899,8 +896,6 @@ fun CreatorDetailsScreen(
             onSetCreatorBookmarked = { bookmark ->
                 viewModel.setOnlyhavenCreatorBookmarked(creator, bookmark)
             },
-            accountSession = onlyhavenAccountSession,
-            onOpenBrowserSignIn = { showBrowserLoginSheet = true },
             onDismissRequest = {
                 showBookmarkSheet = false
                 bookmarkTargetPost = null
@@ -916,17 +911,6 @@ fun CreatorDetailsScreen(
                     )
                 }
             } else null,
-            colors = rememberSettingsColors()
-        )
-    }
-
-    if (!isPawchiveCreator && showBrowserLoginSheet) {
-        OnlyhavenBrowserLoginSheet(
-            onVerified = {
-                showBrowserLoginSheet = false
-                viewModel.onOnlyhavenBrowserLoginVerified()
-            },
-            onDismissRequest = { showBrowserLoginSheet = false },
             colors = rememberSettingsColors()
         )
     }

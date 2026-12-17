@@ -97,7 +97,6 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AppMotion
 import com.example.ui.components.LocalScreenTransitionSettledState
 import com.example.ui.components.ManhwaBookmarkBottomSheet
-import com.example.ui.components.ManhwaBrowserLoginSheet
 import com.example.ui.components.ReaderPageMetricsCache
 import com.example.ui.components.ReaderPrefetchHelper
 import com.example.ui.components.SafeScreenBackHandler
@@ -155,13 +154,11 @@ fun ManhwaReaderScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val savedKeys by viewModel.savedManhwaKeys.collectAsStateWithLifecycle()
     val savedItems by viewModel.savedManhwaItems.collectAsStateWithLifecycle()
-    val manhwaAccountSession by viewModel.manhwaAccountSession.collectAsStateWithLifecycle()
     val isSaved = remember(seriesKey, savedKeys) { savedKeys.contains(seriesKey) }
     val currentBookmarkStatus = remember(seriesKey, savedItems, isSaved) {
         if (isSaved) viewModel.getManhwaBookmarkStatus(series) else ManhwaBookmarkStatus.READING
     }
     var showBookmarkSheet by rememberSaveable(seriesKey) { mutableStateOf(false) }
-    var showBrowserLoginSheet by rememberSaveable(seriesKey) { mutableStateOf(false) }
 
     val translationTargetLang = settings.manhwaTranslationTargetLang.ifBlank { "ar" }
     val translationProvider = ManhwaTranslationProvider.fromId(settings.manhwaTranslationProvider)
@@ -1303,7 +1300,6 @@ fun ManhwaReaderScreen(
                 item = series,
                 isCurrentlySaved = isSaved,
                 initialStatus = currentBookmarkStatus,
-                accountSession = manhwaAccountSession,
                 onSaveBookmark = { status ->
                     viewModel.saveManhwaBookmark(series, status)
                     Toast.makeText(
@@ -1316,19 +1312,7 @@ fun ManhwaReaderScreen(
                     viewModel.removeManhwaFromSaved(series)
                     Toast.makeText(context, "Removed from Saved", Toast.LENGTH_SHORT).show()
                 },
-                onOpenBrowserSignIn = { showBrowserLoginSheet = true },
                 onDismissRequest = { showBookmarkSheet = false },
-                colors = settingsColors
-            )
-        }
-
-        if (showBrowserLoginSheet) {
-            ManhwaBrowserLoginSheet(
-                onVerified = {
-                    showBrowserLoginSheet = false
-                    viewModel.onManhwaBrowserLoginVerified()
-                },
-                onDismissRequest = { showBrowserLoginSheet = false },
                 colors = settingsColors
             )
         }

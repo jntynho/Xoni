@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -26,16 +24,10 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -57,7 +48,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -67,9 +57,7 @@ import com.example.network.ManhwaReadScraper
 import com.example.ui.MainViewModel
 import com.example.ui.components.AppMotion
 import com.example.ui.components.GroupedCard
-import com.example.ui.components.ManhwaAccountBottomSheet
 import com.example.ui.components.ManhwaBookmarkBottomSheet
-import com.example.ui.components.ManhwaBrowserLoginSheet
 import com.example.ui.components.SafeScreenBackHandler
 import com.example.ui.components.ScrollToTopButton
 import com.example.ui.components.SettingsBottomSheetOptionRow
@@ -112,47 +100,24 @@ fun ManhwaSavedScreen(
     val savedItems by viewModel.savedManhwaItems.collectAsStateWithLifecycle()
     val currentSort by viewModel.manhwaSavedSortOption.collectAsStateWithLifecycle()
     val selectedStatusFilter by viewModel.manhwaSavedStatusFilter.collectAsStateWithLifecycle()
-    val manhwaAccountSession by viewModel.manhwaAccountSession.collectAsStateWithLifecycle()
-    val manhwaAccountUiState by viewModel.manhwaAccountUiState.collectAsStateWithLifecycle()
-    val isManhwaAccountSyncing by viewModel.isManhwaAccountSyncing.collectAsStateWithLifecycle()
-    val supabaseSyncState by viewModel.supabaseSyncState.collectAsStateWithLifecycle()
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var isSearchExpanded by rememberSaveable { mutableStateOf(searchQuery.isNotEmpty()) }
-    var onlySyncedFilter by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
-    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
-    var showBrowserLoginSheet by rememberSaveable { mutableStateOf(false) }
     var quickActionItem by remember { mutableStateOf<ManhwaMediaItem?>(null) }
     var bookmarkTargetItem by remember { mutableStateOf<ManhwaMediaItem?>(null) }
-
-    var hasAutoSyncedOnEnter by remember { mutableStateOf(false) }
-    LaunchedEffect(manhwaAccountSession.isLoggedIn) {
-        if (manhwaAccountSession.isLoggedIn && !hasAutoSyncedOnEnter && !isManhwaAccountSyncing) {
-            hasAutoSyncedOnEnter = true
-            viewModel.refreshManhwaAccountBookmarks(silent = true)
-        }
-    }
 
     val statusCounts = remember(savedItems) {
         ManhwaBookmarkStatus.selectableEntries.associateWith { target ->
             savedItems.count { ManhwaBookmarkStatus.fromApiValue(it.bookmarkStatus) == target }
         }
     }
-    val syncedCount = remember(savedItems) {
-        savedItems.count { it.syncedToAccount }
-    }
 
-    val filteredItems = remember(savedItems, searchQuery, currentSort, selectedStatusFilter, onlySyncedFilter) {
-        val syncedFiltered = if (onlySyncedFilter) {
-            savedItems.filter { it.syncedToAccount }
-        } else {
-            savedItems
-        }
+    val filteredItems = remember(savedItems, searchQuery, currentSort, selectedStatusFilter) {
         val statusFiltered = if (selectedStatusFilter == ManhwaBookmarkStatus.ALL) {
-            syncedFiltered
+            savedItems
         } else {
-            syncedFiltered.filter {
+            savedItems.filter {
                 ManhwaBookmarkStatus.fromApiValue(it.bookmarkStatus) == selectedStatusFilter
             }
         }
@@ -209,8 +174,6 @@ fun ManhwaSavedScreen(
         when {
             bookmarkTargetItem != null -> bookmarkTargetItem = null
             quickActionItem != null -> quickActionItem = null
-            showBrowserLoginSheet -> showBrowserLoginSheet = false
-            showAccountSheet -> showAccountSheet = false
             showSortSheet -> showSortSheet = false
             else -> handleScreenBack(
                 isSearchExpanded = isSearchExpanded,
@@ -282,7 +245,7 @@ fun ManhwaSavedScreen(
                 .fillMaxSize()
                 .padding(top = paddingValues.calculateTopPadding())
         ) {
-            // Browser Sign-In Account chip & Reading Status Filter Pills
+            // Reading Status Filter Pills
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -291,116 +254,11 @@ fun ManhwaSavedScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                item(key = "manhwa_saved_account_chip") {
-                    val loggedIn = manhwaAccountSession.isLoggedIn
-                    val accountLabel = if (loggedIn) {
-                        manhwaAccountSession.displayName
-                            .ifBlank { manhwaAccountSession.username }
-                            .ifBlank { "Account" }
-                    } else {
-                        "Browser Sign-In"
-                    }
-                    Row(
-                        modifier = Modifier
-                            .height(34.dp)
-                            .clip(CircleShape)
-                            .background(if (loggedIn) accent else settingsColors.buttonContainer)
-                            .clickable(role = Role.Button) { showAccountSheet = true }
-                            .padding(horizontal = 12.dp)
-                            .testTag("manhwa_saved_account_chip"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = appIcon(
-                                if (loggedIn) AppIconRole.VERIFIED else AppIconRole.LANGUAGE_WEB
-                            ),
-                            contentDescription = "ManhwaRead Account",
-                            tint = if (loggedIn) Color.White else settingsColors.textPrimary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = accountLabel,
-                            color = if (loggedIn) Color.White else settingsColors.textPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                if (manhwaAccountSession.isLoggedIn) {
-                    item(key = "manhwa_saved_sync_now_chip") {
-                        Row(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(CircleShape)
-                                .background(settingsColors.buttonContainer)
-                                .clickable(role = Role.Button) {
-                                    if (!isManhwaAccountSyncing) {
-                                        viewModel.refreshManhwaAccountBookmarks(silent = false)
-                                    }
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("manhwa_saved_sync_button"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (isManhwaAccountSyncing) {
-                                CircularProgressIndicator(
-                                    color = accent,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = appIcon(AppIconRole.REFRESH),
-                                    contentDescription = "Sync ManhwaRead bookmarks",
-                                    tint = settingsColors.textPrimary,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                            Text(
-                                text = "Sync",
-                                color = settingsColors.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
-                if (syncedCount > 0) {
-                    item(key = "manhwa_saved_synced_filter") {
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(CircleShape)
-                                .background(if (onlySyncedFilter) settingsColors.primaryButtonBg else settingsColors.buttonContainer)
-                                .clickable(role = Role.Button) {
-                                    onlySyncedFilter = !onlySyncedFilter
-                                }
-                                .padding(horizontal = 12.dp)
-                                .testTag("manhwa_saved_synced_pill"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Synced ($syncedCount)",
-                                color = if (onlySyncedFilter) settingsColors.primaryButtonText else settingsColors.textPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = if (onlySyncedFilter) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-
                 items(
                     items = ManhwaBookmarkStatus.entries,
                     key = { it.name }
                 ) { status ->
-                    val selected = !onlySyncedFilter && selectedStatusFilter == status
+                    val selected = selectedStatusFilter == status
                     val count = if (status == ManhwaBookmarkStatus.ALL) {
                         savedItems.size
                     } else {
@@ -413,7 +271,6 @@ fun ManhwaSavedScreen(
                             .clip(CircleShape)
                             .background(if (selected) settingsColors.primaryButtonBg else settingsColors.buttonContainer)
                             .clickable(role = Role.Button) {
-                                onlySyncedFilter = false
                                 viewModel.manhwaSavedStatusFilter.value = status
                             }
                             .padding(horizontal = 12.dp)
@@ -431,61 +288,11 @@ fun ManhwaSavedScreen(
                 }
             }
 
-            val manhwaSyncBanner = manhwaAccountUiState.errorMessage ?: manhwaAccountUiState.statusMessage
-            if (!manhwaSyncBanner.isNullOrBlank()) {
-                val isErr = !manhwaAccountUiState.errorMessage.isNullOrBlank()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(settingsColors.fieldContainer)
-                        .clickable(role = Role.Button) {
-                            if (isErr && !manhwaAccountSession.isLoggedIn) {
-                                showBrowserLoginSheet = true
-                            } else {
-                                viewModel.clearManhwaAccountStatus()
-                            }
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("manhwa_saved_sync_banner"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = manhwaSyncBanner,
-                        color = if (isErr) settingsColors.danger else settingsColors.textPrimary,
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            val pullRefreshState = rememberPullToRefreshState()
-            PullToRefreshBox(
-                state = pullRefreshState,
-                isRefreshing = isManhwaAccountSyncing,
-                onRefresh = {
-                    if (manhwaAccountSession.isLoggedIn) {
-                        viewModel.refreshManhwaAccountBookmarks(silent = false)
-                    } else {
-                        showAccountSheet = true
-                    }
-                },
-                indicator = {
-                    PullToRefreshDefaults.Indicator(
-                        state = pullRefreshState,
-                        isRefreshing = isManhwaAccountSyncing,
-                        containerColor = settingsColors.cardContainer,
-                        color = accent,
-                        modifier = Modifier.align(Alignment.TopCenter)
-                    )
-                },
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = when {
                         maxWidth >= 720.dp -> 5
                         maxWidth >= 520.dp -> 4
@@ -507,7 +314,7 @@ fun ManhwaSavedScreen(
                                 selectedStatusFilter != ManhwaBookmarkStatus.ALL ->
                                     "Switch status pills above or assign a series to ${selectedStatusFilter.displayName}."
                                 else ->
-                                    "Tap the bookmark icon on any Manhwa series page or long-press a poster card to save and sync it."
+                                    "Tap the bookmark icon on any Manhwa series page or long-press a poster card to save it."
                             },
                             actionLabel = when {
                                 searchQuery.isNotBlank() -> "Clear Search"
@@ -605,7 +412,6 @@ fun ManhwaSavedScreen(
                         bottomPadding = 20.dp + navBottomPadding,
                         modifier = Modifier.align(Alignment.BottomEnd)
                     )
-                }
             }
         }
     }
@@ -705,7 +511,6 @@ fun ManhwaSavedScreen(
             item = targetItem,
             isCurrentlySaved = isSaved,
             initialStatus = currentStatus,
-            accountSession = manhwaAccountSession,
             onSaveBookmark = { status ->
                 viewModel.saveManhwaBookmark(targetItem, status)
                 Toast.makeText(
@@ -718,37 +523,7 @@ fun ManhwaSavedScreen(
                 viewModel.removeManhwaFromSaved(targetItem)
                 Toast.makeText(context, "Removed from Saved", Toast.LENGTH_SHORT).show()
             },
-            onOpenBrowserSignIn = { showBrowserLoginSheet = true },
             onDismissRequest = { bookmarkTargetItem = null },
-            colors = settingsColors
-        )
-    }
-
-    if (showAccountSheet) {
-        ManhwaAccountBottomSheet(
-            session = manhwaAccountSession,
-            uiState = manhwaAccountUiState,
-            isSupabaseAuthenticated = supabaseSyncState.isAuthenticated,
-            isSyncingBookmarks = isManhwaAccountSyncing,
-            onOpenBrowserSignIn = {
-                showAccountSheet = false
-                showBrowserLoginSheet = true
-            },
-            onRefreshBookmarks = { viewModel.refreshManhwaAccountBookmarks() },
-            onSignOut = { viewModel.signOutManhwaAccount() },
-            onClearStatus = { viewModel.clearManhwaAccountStatus() },
-            onDismissRequest = { showAccountSheet = false },
-            colors = settingsColors
-        )
-    }
-
-    if (showBrowserLoginSheet) {
-        ManhwaBrowserLoginSheet(
-            onVerified = {
-                showBrowserLoginSheet = false
-                viewModel.onManhwaBrowserLoginVerified()
-            },
-            onDismissRequest = { showBrowserLoginSheet = false },
             colors = settingsColors
         )
     }

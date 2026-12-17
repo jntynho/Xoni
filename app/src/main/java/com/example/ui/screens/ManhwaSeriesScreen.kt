@@ -102,7 +102,6 @@ import com.example.ui.components.HeaderActionIconButton
 import com.example.ui.components.LocalCardEdgeEffectEnabled
 import com.example.ui.components.LocalScreenTransitionSettledState
 import com.example.ui.components.ManhwaBookmarkBottomSheet
-import com.example.ui.components.ManhwaBrowserLoginSheet
 import com.example.ui.components.NavIconType
 import com.example.ui.components.SafeScreenBackHandler
 import com.example.ui.components.SettingsColors
@@ -148,7 +147,6 @@ fun ManhwaSeriesScreen(
     val currentSettings by viewModel.settings.collectAsStateWithLifecycle()
     val savedKeys by viewModel.savedManhwaKeys.collectAsStateWithLifecycle()
     val savedItems by viewModel.savedManhwaItems.collectAsStateWithLifecycle()
-    val manhwaAccountSession by viewModel.manhwaAccountSession.collectAsStateWithLifecycle()
     val isSaved = remember(seriesKey, savedKeys) { savedKeys.contains(seriesKey) }
     val currentBookmarkStatus = remember(seriesKey, savedItems, isSaved) {
         if (isSaved) viewModel.getManhwaBookmarkStatus(item) else ManhwaBookmarkStatus.READING
@@ -174,7 +172,6 @@ fun ManhwaSeriesScreen(
     var isSynopsisExpanded by rememberSaveable(seriesKey) { mutableStateOf(false) }
     var showVerifySheet by rememberSaveable(seriesKey) { mutableStateOf(false) }
     var showBookmarkSheet by rememberSaveable(seriesKey) { mutableStateOf(false) }
-    var showBrowserLoginSheet by rememberSaveable(seriesKey) { mutableStateOf(false) }
 
     val chapterSortAlpha = remember { Animatable(1f) }
     val chapterSortSlideY = remember { Animatable(0f) }
@@ -710,7 +707,6 @@ fun ManhwaSeriesScreen(
             item = effectiveSeriesItem,
             isCurrentlySaved = isSaved,
             initialStatus = currentBookmarkStatus,
-            accountSession = manhwaAccountSession,
             onSaveBookmark = { status ->
                 viewModel.saveManhwaBookmark(effectiveSeriesItem, status)
                 Toast.makeText(
@@ -723,19 +719,7 @@ fun ManhwaSeriesScreen(
                 viewModel.removeManhwaFromSaved(effectiveSeriesItem)
                 Toast.makeText(context, "Removed from Saved", Toast.LENGTH_SHORT).show()
             },
-            onOpenBrowserSignIn = { showBrowserLoginSheet = true },
             onDismissRequest = { showBookmarkSheet = false },
-            colors = settingsColors
-        )
-    }
-
-    if (showBrowserLoginSheet) {
-        ManhwaBrowserLoginSheet(
-            onVerified = {
-                showBrowserLoginSheet = false
-                viewModel.onManhwaBrowserLoginVerified()
-            },
-            onDismissRequest = { showBrowserLoginSheet = false },
             colors = settingsColors
         )
     }

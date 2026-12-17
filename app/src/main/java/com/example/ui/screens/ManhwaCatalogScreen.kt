@@ -61,7 +61,6 @@ import com.example.ui.components.AppMotion
 import com.example.ui.components.AppTophead
 import com.example.ui.components.LocalScreenTransitionSettledState
 import com.example.ui.components.ManhwaBookmarkBottomSheet
-import com.example.ui.components.ManhwaBrowserLoginSheet
 import com.example.ui.components.NavIconType
 import com.example.ui.components.SafeScreenBackHandler
 import com.example.ui.components.ScrollToTopButton
@@ -96,11 +95,9 @@ fun ManhwaCatalogScreen(
     val settingsColors = rememberSettingsColors()
     val savedManhwaKeys by viewModel.savedManhwaKeys.collectAsStateWithLifecycle()
     val savedManhwaItems by viewModel.savedManhwaItems.collectAsStateWithLifecycle()
-    val manhwaAccountSession by viewModel.manhwaAccountSession.collectAsStateWithLifecycle()
     var quickActionItem by remember { mutableStateOf<ManhwaMediaItem?>(null) }
     var bookmarkTargetItem by remember { mutableStateOf<ManhwaMediaItem?>(null) }
     var showVerifySheet by rememberSaveable { mutableStateOf(false) }
-    var showBrowserLoginSheet by rememberSaveable { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
 
     val transitionSettledState = LocalScreenTransitionSettledState.current
@@ -499,7 +496,6 @@ fun ManhwaCatalogScreen(
             item = targetItem,
             isCurrentlySaved = isSaved,
             initialStatus = currentStatus,
-            accountSession = manhwaAccountSession,
             onSaveBookmark = { status ->
                 viewModel.saveManhwaBookmark(targetItem, status)
                 Toast.makeText(
@@ -512,19 +508,7 @@ fun ManhwaCatalogScreen(
                 viewModel.removeManhwaFromSaved(targetItem)
                 Toast.makeText(context, "Removed from Saved", Toast.LENGTH_SHORT).show()
             },
-            onOpenBrowserSignIn = { showBrowserLoginSheet = true },
             onDismissRequest = { bookmarkTargetItem = null },
-            colors = settingsColors
-        )
-    }
-
-    if (showBrowserLoginSheet) {
-        ManhwaBrowserLoginSheet(
-            onVerified = {
-                showBrowserLoginSheet = false
-                viewModel.onManhwaBrowserLoginVerified()
-            },
-            onDismissRequest = { showBrowserLoginSheet = false },
             colors = settingsColors
         )
     }

@@ -4963,14 +4963,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (isAuth && savedEkentaiSession.isNotBlank()) {
                 restoreEKentaiSessionFromSupabaseIfPresent(savedEkentaiSession)
             }
-            val savedOnlyhavenSession = p.getString("sb_onlyhaven_session", "").orEmpty()
-            if (isAuth && savedOnlyhavenSession.isNotBlank()) {
-                restoreOnlyhavenSessionFromSupabaseIfPresent(savedOnlyhavenSession)
-            }
-            val savedManhwaSession = p.getString("sb_manhwa_session", "").orEmpty()
-            if (isAuth && savedManhwaSession.isNotBlank()) {
-                restoreManhwaSessionFromSupabaseIfPresent(savedManhwaSession)
-            }
             isAuth
         } catch (_: Exception) {
             false
@@ -5064,22 +5056,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (session.ekentaiSessionJson.isNotBlank()) {
                     putString("sb_ekentai_session", session.ekentaiSessionJson)
                 }
-                if (session.onlyhavenSessionJson.isNotBlank()) {
-                    putString("sb_onlyhaven_session", session.onlyhavenSessionJson)
-                }
-                if (session.manhwaSessionJson.isNotBlank()) {
-                    putString("sb_manhwa_session", session.manhwaSessionJson)
-                }
             }
             .apply()
         if (session.ekentaiSessionJson.isNotBlank()) {
             restoreEKentaiSessionFromSupabaseIfPresent(session.ekentaiSessionJson)
-        }
-        if (session.onlyhavenSessionJson.isNotBlank()) {
-            restoreOnlyhavenSessionFromSupabaseIfPresent(session.onlyhavenSessionJson)
-        }
-        if (session.manhwaSessionJson.isNotBlank()) {
-            restoreManhwaSessionFromSupabaseIfPresent(session.manhwaSessionJson)
         }
     }
 
@@ -5237,16 +5217,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _historyScenes.value = distinctHistory
                 persistHistoryScenesSync(distinctHistory)
             }
+            var shouldRepairOnlyhavenPlaceholders = false
             if (merged.savedOnlyhavenCreators.isNotEmpty() || replaceAll) {
                 val cleanOnlyhavenCreators = merged.savedOnlyhavenCreators
                     .filterNot { com.example.network.PawchiveScraper.isPawchiveCreator(it) }
                     .distinctBy { "${it.service.lowercase()}_${it.id.lowercase()}" }
                 preHydrationRemovedOnlyhavenCreatorKeys.clear()
+                attemptedOnlyhavenCreatorRepairKeys.clear()
                 synchronized(onlyhavenCreatorsLock) {
                     _savedOnlyhavenCreators.value = cleanOnlyhavenCreators
                     _savedCreatorKeys.value = cleanOnlyhavenCreators.map { "${it.service}_${it.id}" }.toSet()
                 }
                 persistSavedOnlyhavenCreatorsSync(cleanOnlyhavenCreators)
+                if (cleanOnlyhavenCreators.isNotEmpty()) shouldRepairOnlyhavenPlaceholders = true
             }
             if (merged.savedOnlyhavenPosts.isNotEmpty() || replaceAll) {
                 val cleanOnlyhavenPosts = merged.savedOnlyhavenPosts
@@ -5257,11 +5240,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         if (s.isNotEmpty()) "${s}_$pid" else pid.ifEmpty { post.id.lowercase() }
                     }
                 preHydrationRemovedOnlyhavenPostKeys.clear()
+                attemptedOnlyhavenPostRepairKeys.clear()
                 synchronized(onlyhavenPostsLock) {
                     _savedOnlyhavenPosts.value = cleanOnlyhavenPosts
                     _savedPostKeys.value = buildSavedPostKeys(cleanOnlyhavenPosts)
                 }
                 persistSavedOnlyhavenPostsSync(cleanOnlyhavenPosts)
+                if (cleanOnlyhavenPosts.isNotEmpty()) shouldRepairOnlyhavenPlaceholders = true
+            }
+            if (shouldRepairOnlyhavenPlaceholders) {
+                repairSavedOnlyhavenPlaceholdersIfNeeded()
             }
             val combinedPawchiveCreators = (merged.savedPawchiveCreators +
                 merged.savedOnlyhavenCreators.filter { com.example.network.PawchiveScraper.isPawchiveCreator(it) })
@@ -5465,52 +5453,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             apiKey = state.publishableKey,
                             accessToken = activeToken,
                             ekentaiSessionJson = localSessionJson
-                        )
-                    }
-                }
-                val cloudOnlyhavenSession = cloudProfile.onlyhavenSessionJson.trim()
-                if (cloudOnlyhavenSession.isNotBlank()) {
-                    supabasePrefs().edit()
-                        .putString("sb_onlyhaven_session", cloudOnlyhavenSession)
-                        .apply()
-                    val wasLoggedIn = com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn
-                    restoreOnlyhavenSessionFromSupabaseIfPresent(cloudOnlyhavenSession)
-                    if (!wasLoggedIn && com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-                        syncOnlyhavenAccountBookmarks(silent = true)
-                    }
-                } else if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-                    val localOhJson = com.example.network.OnlyhavenScraper.exportAccountSessionJson(getApplication())
-                    if (localOhJson.isNotBlank()) {
-                        supabasePrefs().edit()
-                            .putString("sb_onlyhaven_session", localOhJson)
-                            .apply()
-                        com.example.network.SupabaseSyncService.updateUserMetadataSession(
-                            projectUrl = state.projectUrl,
-                            apiKey = state.publishableKey,
-                            accessToken = activeToken,
-                            metadataKey = "onlyhaven_session",
-                            sessionJson = localOhJson
-                        )
-                    }
-                }
-                val cloudManhwaSession = cloudProfile.manhwaSessionJson.trim()
-                if (cloudManhwaSession.isNotBlank()) {
-                    supabasePrefs().edit()
-                        .putString("sb_manhwa_session", cloudManhwaSession)
-                        .apply()
-                    restoreManhwaSessionFromSupabaseIfPresent(cloudManhwaSession)
-                } else if (com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn) {
-                    val localManhwaJson = com.example.network.ManhwaReadScraper.exportAccountSessionJson(getApplication())
-                    if (localManhwaJson.isNotBlank()) {
-                        supabasePrefs().edit()
-                            .putString("sb_manhwa_session", localManhwaJson)
-                            .apply()
-                        com.example.network.SupabaseSyncService.updateUserMetadataSession(
-                            projectUrl = state.projectUrl,
-                            apiKey = state.publishableKey,
-                            accessToken = activeToken,
-                            metadataKey = "manhwa_session",
-                            sessionJson = localManhwaJson
                         )
                     }
                 }
@@ -6183,26 +6125,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         } else if (com.example.network.EKentaiScraper.getCurrentSession().isLoggedIn) {
             viewModelScope.launch(Dispatchers.IO) {
                 syncEKentaiSessionToSupabaseIfAuthenticated()
-            }
-        }
-        if (session.onlyhavenSessionJson.isNotBlank()) {
-            restoreOnlyhavenSessionFromSupabaseIfPresent(session.onlyhavenSessionJson)
-            if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-                syncOnlyhavenAccountBookmarks(silent = true)
-            }
-        } else if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-            viewModelScope.launch(Dispatchers.IO) {
-                syncOnlyhavenSessionToSupabaseIfAuthenticated()
-            }
-        }
-        if (session.manhwaSessionJson.isNotBlank()) {
-            restoreManhwaSessionFromSupabaseIfPresent(session.manhwaSessionJson)
-            if (com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn) {
-                refreshManhwaAccountBookmarks(silent = true)
-            }
-        } else if (com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn) {
-            viewModelScope.launch(Dispatchers.IO) {
-                syncManhwaSessionToSupabaseIfAuthenticated()
             }
         }
     }
@@ -8476,97 +8398,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
-    // ONLYHAVEN (CUM.ST) BROWSER-ONLY ACCOUNT & BOOKMARK SYNC
+    // ONLYHAVEN BOOKMARKS & PLACEHOLDER HYDRATION (SYNCED VIA SUPABASE)
     // =========================================================================
-    val onlyhavenAccountSession: StateFlow<com.example.network.OnlyhavenAccountSession> =
-        com.example.network.OnlyhavenScraper.accountSession
-
-    private val _onlyhavenAccountUiState = MutableStateFlow(com.example.network.OnlyhavenAccountUiState())
-    val onlyhavenAccountUiState: StateFlow<com.example.network.OnlyhavenAccountUiState> =
-        _onlyhavenAccountUiState.asStateFlow()
-
-    private val _isOnlyhavenAccountSyncing = MutableStateFlow(false)
-    val isOnlyhavenAccountSyncing: StateFlow<Boolean> = _isOnlyhavenAccountSyncing.asStateFlow()
-
-    private var onlyhavenAccountSyncJob: Job? = null
     private var onlyhavenPlaceholderRepairJob: Job? = null
     private val attemptedOnlyhavenCreatorRepairKeys = ConcurrentHashMap.newKeySet<String>()
     private val attemptedOnlyhavenPostRepairKeys = ConcurrentHashMap.newKeySet<String>()
-
-    private fun restoreOnlyhavenSessionFromSupabaseIfPresent(sessionJson: String) {
-        val clean = sessionJson.trim()
-        if (clean.isBlank()) return
-        val current = com.example.network.OnlyhavenScraper.getCurrentSession()
-        if (!current.isLoggedIn) {
-            val parsed = com.example.network.OnlyhavenAccountSession.fromJson(clean) ?: return
-            com.example.network.OnlyhavenScraper.restoreAccountSession(parsed, getApplication())
-        }
-    }
-
-    private suspend fun syncOnlyhavenSessionToSupabaseIfAuthenticated(explicitJson: String? = null) {
-        val sbState = _supabaseSyncState.value
-        val sessionJson = explicitJson ?: com.example.network.OnlyhavenScraper.exportAccountSessionJson(getApplication())
-        if (!sbState.isAuthenticated || sbState.userId.isBlank()) return
-
-        supabasePrefs().edit().apply {
-            if (sessionJson.isBlank()) remove("sb_onlyhaven_session")
-            else putString("sb_onlyhaven_session", sessionJson)
-        }.apply()
-
-        val accessToken = getValidSupabaseAccessToken() ?: return
-        com.example.network.SupabaseSyncService.updateUserMetadataSession(
-            projectUrl = sbState.projectUrl,
-            apiKey = sbState.publishableKey,
-            accessToken = accessToken,
-            metadataKey = "onlyhaven_session",
-            sessionJson = sessionJson
-        )
-    }
-
-    fun clearOnlyhavenAccountStatus() {
-        _onlyhavenAccountUiState.update { it.copy(errorMessage = null, statusMessage = null) }
-    }
-
-    fun onOnlyhavenBrowserLoginVerified() {
-        clearOnlyhavenAccountStatus()
-        viewModelScope.launch(Dispatchers.IO) {
-            _onlyhavenAccountUiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val refreshed = com.example.network.OnlyhavenScraper.refreshSessionProfile(getApplication())
-            val active = com.example.network.OnlyhavenScraper.getCurrentSession()
-            val sessionJson = com.example.network.OnlyhavenScraper.exportAccountSessionJson(getApplication())
-            if (sessionJson.isNotBlank()) {
-                syncOnlyhavenSessionToSupabaseIfAuthenticated(sessionJson)
-            }
-            if (active.isLoggedIn) {
-                _onlyhavenAccountUiState.value = com.example.network.OnlyhavenAccountUiState(
-                    isLoading = false,
-                    errorMessage = null,
-                    statusMessage = "Signed in as ${active.username.ifBlank { "Member" }}"
-                )
-                syncOnlyhavenAccountBookmarks(silent = false)
-            } else {
-                _onlyhavenAccountUiState.value = com.example.network.OnlyhavenAccountUiState(
-                    isLoading = false,
-                    errorMessage = refreshed.exceptionOrNull()?.message
-                        ?: "Sign in did not complete on cum.st. Try again inside Browser Sign-In.",
-                    statusMessage = null
-                )
-            }
-        }
-    }
-
-    fun signOutOnlyhavenAccount() {
-        onlyhavenAccountSyncJob?.cancel()
-        onlyhavenPlaceholderRepairJob?.cancel()
-        attemptedOnlyhavenCreatorRepairKeys.clear()
-        attemptedOnlyhavenPostRepairKeys.clear()
-        com.example.network.OnlyhavenScraper.logoutAccount(getApplication())
-        _onlyhavenAccountUiState.value = com.example.network.OnlyhavenAccountUiState()
-        _isOnlyhavenAccountSyncing.value = false
-        viewModelScope.launch(Dispatchers.IO) {
-            syncOnlyhavenSessionToSupabaseIfAuthenticated("")
-        }
-    }
 
     private fun crossFillOnlyhavenPostCreatorsFromSavedLocked(
         posts: List<OnlyhavenSavedPost>,
@@ -8611,7 +8447,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun repairSavedOnlyhavenPlaceholdersIfNeeded(forceRetry: Boolean = false) {
         if (onlyhavenPlaceholderRepairJob?.isActive == true && !forceRetry) return
-        if (onlyhavenAccountSyncJob?.isActive == true) return
         onlyhavenPlaceholderRepairJob?.cancel()
         onlyhavenPlaceholderRepairJob = viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -8721,174 +8556,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return updatedCreators to updatedPosts
     }
 
-    fun syncOnlyhavenAccountBookmarks(silent: Boolean = false) {
-        if (!com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-            if (!silent) {
-                _onlyhavenAccountUiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = "Sign in on cum.st via Browser first to sync bookmarks."
-                    )
-                }
-            }
-            return
-        }
-        onlyhavenAccountSyncJob?.cancel()
-        onlyhavenAccountSyncJob = viewModelScope.launch(Dispatchers.IO) {
-            _isOnlyhavenAccountSyncing.value = true
-            try {
-                onlyhavenCreatorsHydratedSignal.await()
-                onlyhavenPostsHydratedSignal.await()
-
-                val res = com.example.network.OnlyhavenScraper.exportAccountBookmarks()
-                res.onSuccess { snapshot ->
-                    var addedCreatorsCount = 0
-                    var enrichedCreatorsCount = 0
-                    val newlyAddedCreators = mutableListOf<OnlyhavenCreator>()
-                    if (snapshot.creators.isNotEmpty()) {
-                        synchronized(onlyhavenCreatorsLock) {
-                            val current = _savedOnlyhavenCreators.value
-                            val remoteByKey = snapshot.creators
-                                .filterNot { com.example.network.PawchiveScraper.isPawchiveCreator(it) }
-                                .associateBy { creatorIdentityKey(it) }
-                            val updatedExisting = current.map { local ->
-                                val remote = remoteByKey[creatorIdentityKey(local)] ?: return@map local
-                                val enriched = com.example.network.OnlyhavenScraper.mergeCreator(local, remote)
-                                if (enriched != local) enrichedCreatorsCount++
-                                enriched
-                            }
-                            val existingKeys = updatedExisting.map { creatorIdentityKey(it) }.toMutableSet()
-                            snapshot.creators.forEach { remoteCreator ->
-                                if (!com.example.network.PawchiveScraper.isPawchiveCreator(remoteCreator)) {
-                                    if (existingKeys.add(creatorIdentityKey(remoteCreator))) {
-                                        newlyAddedCreators.add(remoteCreator)
-                                    }
-                                }
-                            }
-                            if (newlyAddedCreators.isNotEmpty() || enrichedCreatorsCount > 0) {
-                                addedCreatorsCount = newlyAddedCreators.size
-                                val merged = (newlyAddedCreators + updatedExisting).distinctBy {
-                                    creatorIdentityKey(it)
-                                }
-                                _savedOnlyhavenCreators.value = merged
-                                _savedCreatorKeys.value = merged.map { "${it.service}_${it.id}" }.toSet()
-                            }
-                        }
-                    }
-
-                    val latestCreators = synchronized(onlyhavenCreatorsLock) { _savedOnlyhavenCreators.value }
-                    var addedPostsCount = 0
-                    var enrichedPostsCount = 0
-                    if (snapshot.posts.isNotEmpty()) {
-                        synchronized(onlyhavenPostsLock) {
-                            val current = _savedOnlyhavenPosts.value
-                            val remoteByKey = snapshot.posts
-                                .filterNot { com.example.network.PawchiveScraper.isPawchiveSavedPost(it) }
-                                .associateBy { savedPostIdentityKey(it) }
-                            val updatedExisting = current.map { localPost ->
-                                val remote = remoteByKey[savedPostIdentityKey(localPost)] ?: return@map localPost
-                                val merged = com.example.network.OnlyhavenScraper.mergeSavedPost(localPost, remote)
-                                if (merged != localPost) enrichedPostsCount++
-                                merged
-                            }
-                            val existingPostKeys = updatedExisting.map { savedPostIdentityKey(it) }.toMutableSet()
-                            val toAdd = snapshot.posts.filter { remotePost ->
-                                !com.example.network.PawchiveScraper.isPawchiveSavedPost(remotePost) &&
-                                    existingPostKeys.add(savedPostIdentityKey(remotePost))
-                            }
-                            if (toAdd.isNotEmpty() || enrichedPostsCount > 0) {
-                                addedPostsCount = toAdd.size
-                                val merged = (toAdd + updatedExisting).distinctBy { savedPostIdentityKey(it) }
-                                val (filled, _) = crossFillOnlyhavenPostCreatorsFromSavedLocked(merged, latestCreators)
-                                _savedOnlyhavenPosts.value = filled
-                                _savedPostKeys.value = buildSavedPostKeys(filled)
-                            }
-                        }
-                    }
-
-                    if (addedCreatorsCount > 0 || enrichedCreatorsCount > 0) {
-                        persistSavedOnlyhavenCreators()
-                        newlyAddedCreators.forEach { c ->
-                            runCatching {
-                                com.example.notifications.NotificationSyncEngine.syncSingleOnlyhavenCreator(
-                                    context = getApplication(),
-                                    creator = c
-                                )
-                            }
-                        }
-                    }
-                    if (addedPostsCount > 0 || enrichedPostsCount > 0) {
-                        persistSavedOnlyhavenPosts()
-                    }
-                    if (addedCreatorsCount > 0 || addedPostsCount > 0 || enrichedCreatorsCount > 0 || enrichedPostsCount > 0) {
-                        scheduleAutoCloudSync()
-                    }
-
-                    // Repair any pre-existing locally saved stub creators/posts (e.g. numeric IDs from prior syncs)
-                    runCatching { repairSavedOnlyhavenPlaceholdersInternal(forceRetry = !silent) }
-
-                    if (!silent) {
-                        _onlyhavenAccountUiState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = null,
-                                statusMessage = "Synced ${snapshot.creators.size} creators & ${snapshot.posts.size} posts from OnlyHaven."
-                            )
-                        }
-                    }
-                }.onFailure { err ->
-                    runCatching { repairSavedOnlyhavenPlaceholdersInternal(forceRetry = false) }
-                    if (!silent) {
-                        _onlyhavenAccountUiState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = err.message ?: "Failed to sync OnlyHaven bookmarks"
-                            )
-                        }
-                    }
-                }
-            } finally {
-                _isOnlyhavenAccountSyncing.value = false
-            }
-        }
-    }
-
-    fun pushLocalBookmarksToOnlyhavenAccount() {
-        if (!com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-            _onlyhavenAccountUiState.update {
-                it.copy(errorMessage = "Sign in on cum.st via Browser first.")
-            }
-            return
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            _isOnlyhavenAccountSyncing.value = true
-            try {
-                val payload = com.example.network.OnlyhavenScraper.buildLocalBookmarksExportJson(
-                    creators = _savedOnlyhavenCreators.value,
-                    posts = _savedOnlyhavenPosts.value
-                )
-                val res = com.example.network.OnlyhavenScraper.importBookmarksJson(payload)
-                res.onSuccess { (imported, already) ->
-                    _onlyhavenAccountUiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = null,
-                            statusMessage = "Uploaded $imported new bookmarks ($already already synced)."
-                        )
-                    }
-                }.onFailure { err ->
-                    _onlyhavenAccountUiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = err.message ?: "Failed to upload bookmarks to OnlyHaven"
-                        )
-                    }
-                }
-            } finally {
-                _isOnlyhavenAccountSyncing.value = false
-            }
-        }
-    }
 
     fun setOnlyhavenCreatorBookmarked(creator: OnlyhavenCreator, bookmark: Boolean) {
         if (com.example.network.PawchiveScraper.isPawchiveCreator(creator)) {
@@ -8943,19 +8610,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             scheduleAutoCloudSync()
         }
-        if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn && creator.id.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                com.example.network.OnlyhavenScraper.toggleRemoteCreatorBookmark(
-                    service = creator.service.ifBlank { "onlyfans" },
-                    creatorId = creator.id,
-                    bookmark = bookmark
-                ).onFailure { err ->
-                    if (err is com.example.network.OnlyhavenAuthRequiredException) {
-                        _onlyhavenAccountUiState.update { it.copy(errorMessage = err.message) }
-                    }
-                }
-            }
-        }
     }
 
     fun toggleSaveOnlyhavenCreator(creator: OnlyhavenCreator) {
@@ -9002,20 +8656,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         context = getApplication(),
                         creator = addedEntry
                     )
-                }
-            }
-        }
-
-        if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn && creator.id.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                com.example.network.OnlyhavenScraper.toggleRemoteCreatorBookmark(
-                    service = creator.service.ifBlank { "onlyfans" },
-                    creatorId = creator.id,
-                    bookmark = nowSaved
-                ).onFailure { err ->
-                    if (err is com.example.network.OnlyhavenAuthRequiredException) {
-                        _onlyhavenAccountUiState.update { it.copy(errorMessage = err.message) }
-                    }
                 }
             }
         }
@@ -9319,21 +8959,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             persistSavedOnlyhavenPosts()
             scheduleAutoCloudSync()
         }
-        val creatorId = creator?.id.orEmpty()
-        if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn && creatorId.isNotBlank() && postId.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                com.example.network.OnlyhavenScraper.toggleRemotePostBookmark(
-                    service = service.ifBlank { "onlyfans" },
-                    creatorId = creatorId,
-                    postId = postId,
-                    bookmark = bookmark
-                ).onFailure { err ->
-                    if (err is com.example.network.OnlyhavenAuthRequiredException) {
-                        _onlyhavenAccountUiState.update { it.copy(errorMessage = err.message) }
-                    }
-                }
-            }
-        }
     }
 
     fun toggleSaveOnlyhavenPost(mediaItem: OnlyhavenMediaItem, creator: OnlyhavenCreator? = null) {
@@ -9377,23 +9002,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _savedPostKeys.value = buildSavedPostKeys(updated)
         }
         persistSavedOnlyhavenPosts()
-
-        val creatorId = creator?.id.orEmpty()
-        if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn && creatorId.isNotBlank() && postId.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                com.example.network.OnlyhavenScraper.toggleRemotePostBookmark(
-                    service = service.ifBlank { "onlyfans" },
-                    creatorId = creatorId,
-                    postId = postId,
-                    bookmark = nowSaved
-                ).onFailure { err ->
-                    if (err is com.example.network.OnlyhavenAuthRequiredException) {
-                        _onlyhavenAccountUiState.update { it.copy(errorMessage = err.message) }
-                    }
-                }
-            }
-        }
-
         scheduleAutoCloudSync()
     }
 
@@ -11129,184 +10737,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
-    // MANHWA BROWSER-ONLY ACCOUNT & BROWSER-STYLE BOOKMARKS
+    // MANHWA BOOKMARKS (SYNCED VIA SUPABASE)
     // =========================================================================
-    val manhwaAccountSession: StateFlow<com.example.network.ManhwaAccountSession> =
-        com.example.network.ManhwaReadScraper.accountSession
-
-    private val _manhwaAccountUiState = MutableStateFlow(com.example.network.ManhwaAccountUiState())
-    val manhwaAccountUiState: StateFlow<com.example.network.ManhwaAccountUiState> =
-        _manhwaAccountUiState.asStateFlow()
-
     val manhwaSavedStatusFilter = MutableStateFlow(com.example.network.ManhwaBookmarkStatus.ALL)
-
-    private val _isManhwaAccountSyncing = MutableStateFlow(false)
-    val isManhwaAccountSyncing: StateFlow<Boolean> = _isManhwaAccountSyncing.asStateFlow()
-
-    private var manhwaAccountSyncJob: Job? = null
-
-    private fun restoreManhwaSessionFromSupabaseIfPresent(sessionJson: String) {
-        val clean = sessionJson.trim()
-        if (clean.isBlank()) return
-        val current = com.example.network.ManhwaReadScraper.getCurrentAccountSession()
-        if (!current.isLoggedIn) {
-            val parsed = com.example.network.ManhwaAccountSession.fromJson(clean) ?: return
-            com.example.network.ManhwaReadScraper.restoreAccountSession(parsed, getApplication())
-        }
-    }
-
-    private suspend fun syncManhwaSessionToSupabaseIfAuthenticated(explicitJson: String? = null) {
-        val sbState = _supabaseSyncState.value
-        val sessionJson = explicitJson ?: com.example.network.ManhwaReadScraper.exportAccountSessionJson(getApplication())
-        if (!sbState.isAuthenticated || sbState.userId.isBlank()) return
-
-        supabasePrefs().edit().apply {
-            if (sessionJson.isBlank()) remove("sb_manhwa_session")
-            else putString("sb_manhwa_session", sessionJson)
-        }.apply()
-
-        val accessToken = getValidSupabaseAccessToken() ?: return
-        com.example.network.SupabaseSyncService.updateUserMetadataSession(
-            projectUrl = sbState.projectUrl,
-            apiKey = sbState.publishableKey,
-            accessToken = accessToken,
-            metadataKey = "manhwa_session",
-            sessionJson = sessionJson
-        )
-    }
-
-    fun clearManhwaAccountStatus() {
-        _manhwaAccountUiState.update { it.copy(errorMessage = null, statusMessage = null) }
-    }
-
-    fun onManhwaBrowserLoginVerified() {
-        clearManhwaAccountStatus()
-        viewModelScope.launch(Dispatchers.IO) {
-            _manhwaAccountUiState.update { it.copy(isLoading = true, errorMessage = null) }
-            val refreshed = com.example.network.ManhwaReadScraper.refreshAccountProfile(getApplication())
-            val active = com.example.network.ManhwaReadScraper.getCurrentAccountSession()
-            val sessionJson = com.example.network.ManhwaReadScraper.exportAccountSessionJson(getApplication())
-            if (sessionJson.isNotBlank()) {
-                syncManhwaSessionToSupabaseIfAuthenticated(sessionJson)
-            }
-            if (active.isLoggedIn) {
-                val label = active.displayName.ifBlank { active.username }.ifBlank { "Member" }
-                _manhwaAccountUiState.value = com.example.network.ManhwaAccountUiState(
-                    isLoading = false,
-                    errorMessage = null,
-                    statusMessage = "Signed in as $label"
-                )
-                refreshManhwaAccountBookmarks(silent = false)
-            } else {
-                _manhwaAccountUiState.value = com.example.network.ManhwaAccountUiState(
-                    isLoading = false,
-                    errorMessage = refreshed.exceptionOrNull()?.message
-                        ?: "Sign in did not complete. Please sign in on manhwaread.com inside Browser Sign-In.",
-                    statusMessage = null
-                )
-            }
-        }
-    }
-
-    fun signOutManhwaAccount() {
-        manhwaAccountSyncJob?.cancel()
-        com.example.network.ManhwaReadScraper.logoutAccount(getApplication())
-        _manhwaAccountUiState.value = com.example.network.ManhwaAccountUiState()
-        _isManhwaAccountSyncing.value = false
-        viewModelScope.launch(Dispatchers.IO) {
-            syncManhwaSessionToSupabaseIfAuthenticated("")
-        }
-    }
-
-    fun refreshManhwaAccountBookmarks(silent: Boolean = false) {
-        if (!com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn) {
-            if (!silent) {
-                _manhwaAccountUiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = "Sign in on manhwaread.com via Browser first to sync bookmarks."
-                    )
-                }
-            }
-            return
-        }
-        manhwaAccountSyncJob?.cancel()
-        manhwaAccountSyncJob = viewModelScope.launch(Dispatchers.IO) {
-            _isManhwaAccountSyncing.value = true
-            try {
-                val res = com.example.network.ManhwaReadScraper.fetchAccountBookmarks(getApplication())
-                res.onSuccess { remoteItems ->
-                    val remoteByKey = remoteItems.associateBy {
-                        com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                    }
-                    var changed = false
-                    synchronized(manhwaSavedLock) {
-                        val current = _savedManhwaItems.value
-                        val existingByKey = current.associateBy {
-                            com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                        }
-                        val updatedExisting = current.map { localItem ->
-                            val k = com.example.network.ManhwaReadScraper.normalizeSeriesKey(
-                                localItem.id,
-                                localItem.title,
-                                localItem.seriesUrl
-                            )
-                            val remoteMatch = remoteByKey[k]
-                            if (remoteMatch != null) {
-                                val enriched = localItem.copy(
-                                    syncedToAccount = true,
-                                    posterUrl = localItem.posterUrl.ifBlank { remoteMatch.posterUrl },
-                                    latestChapter = remoteMatch.latestChapter.ifBlank { localItem.latestChapter }
-                                )
-                                if (enriched != localItem) changed = true
-                                enriched
-                            } else {
-                                localItem
-                            }
-                        }
-                        val missingRemote = remoteItems.filterNot { r ->
-                            val k = com.example.network.ManhwaReadScraper.normalizeSeriesKey(r.id, r.title, r.seriesUrl)
-                            k in existingByKey
-                        }
-                        if (missingRemote.isNotEmpty()) {
-                            changed = true
-                        }
-                        val combined = (missingRemote + updatedExisting).distinctBy {
-                            com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                        }
-                        _savedManhwaItems.value = combined
-                        _savedManhwaKeys.value = combined.map {
-                            com.example.network.ManhwaReadScraper.normalizeSeriesKey(it.id, it.title, it.seriesUrl)
-                        }.toSet()
-                    }
-                    if (changed) {
-                        persistManhwaSavedItems()
-                        scheduleAutoCloudSync()
-                    }
-                    if (!silent) {
-                        _manhwaAccountUiState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = null,
-                                statusMessage = "Synced ${remoteItems.size} bookmarks from ManhwaRead."
-                            )
-                        }
-                    }
-                }.onFailure { err ->
-                    if (!silent) {
-                        _manhwaAccountUiState.update {
-                            it.copy(
-                                isLoading = false,
-                                errorMessage = err.message ?: "Failed to sync ManhwaRead bookmarks"
-                            )
-                        }
-                    }
-                }
-            } finally {
-                _isManhwaAccountSyncing.value = false
-            }
-        }
-    }
 
     private fun parseManhwaSavedJsonArray(rawJson: String?): List<ManhwaSavedItem> {
         if (rawJson.isNullOrBlank()) return emptyList()
@@ -11335,8 +10768,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     latestChapter = obj.optString("latestChapter", "").trim(),
                     rating = obj.optString("rating", "").trim(),
                     savedAt = obj.optLong("savedAt", System.currentTimeMillis()),
-                    bookmarkStatus = statusValue,
-                    syncedToAccount = obj.optBoolean("syncedToAccount", false)
+                    bookmarkStatus = statusValue
                 )
             )
         }
@@ -11356,7 +10788,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     put("rating", item.rating)
                     put("savedAt", item.savedAt)
                     put("bookmarkStatus", item.bookmarkStatus)
-                    put("syncedToAccount", item.syncedToAccount)
                 }
             )
         }
@@ -11437,7 +10868,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             status
         }
         val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)
-        val siteLoggedIn = com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn
         synchronized(manhwaSavedLock) {
             val current = _savedManhwaItems.value
             val existing = current.firstOrNull {
@@ -11464,8 +10894,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     latestChapter = item.latestChapter.trim(),
                     rating = item.rating.trim(),
                     savedAt = System.currentTimeMillis(),
-                    bookmarkStatus = safeStatus.apiValue,
-                    syncedToAccount = siteLoggedIn
+                    bookmarkStatus = safeStatus.apiValue
                 )
             }
             val filtered = current.filterNot {
@@ -11479,41 +10908,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         persistManhwaSavedItems()
         scheduleAutoCloudSync()
-        if (siteLoggedIn && item.seriesUrl.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                val synced = com.example.network.ManhwaReadScraper.syncBookmarkToAccount(
-                    seriesUrl = item.seriesUrl,
-                    seriesId = item.id,
-                    remove = false,
-                    context = getApplication()
-                ).getOrDefault(false)
-                if (synced) {
-                    var updatedAny = false
-                    synchronized(manhwaSavedLock) {
-                        val list = _savedManhwaItems.value.map { entry ->
-                            if (com.example.network.ManhwaReadScraper.normalizeSeriesKey(entry.id, entry.title, entry.seriesUrl) == key && !entry.syncedToAccount) {
-                                updatedAny = true
-                                entry.copy(syncedToAccount = true)
-                            } else {
-                                entry
-                            }
-                        }
-                        if (updatedAny) {
-                            _savedManhwaItems.value = list
-                        }
-                    }
-                    if (updatedAny) {
-                        persistManhwaSavedItems()
-                    }
-                }
-            }
-        }
         return true
     }
 
     fun toggleSaveManhwa(item: ManhwaMediaItem): Boolean {
         val key = com.example.network.ManhwaReadScraper.normalizeSeriesKey(item)
-        val siteLoggedIn = com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn
         val nowSaved: Boolean = synchronized(manhwaSavedLock) {
             val current = _savedManhwaItems.value
             val exists = current.any {
@@ -11539,8 +10938,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     latestChapter = item.latestChapter.trim(),
                     rating = item.rating.trim(),
                     savedAt = System.currentTimeMillis(),
-                    bookmarkStatus = com.example.network.ManhwaBookmarkStatus.READING.apiValue,
-                    syncedToAccount = siteLoggedIn
+                    bookmarkStatus = com.example.network.ManhwaBookmarkStatus.READING.apiValue
                 )
                 listOf(newEntry) + current
             }
@@ -11552,16 +10950,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         persistManhwaSavedItems()
         scheduleAutoCloudSync()
-        if (siteLoggedIn && item.seriesUrl.isNotBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                com.example.network.ManhwaReadScraper.syncBookmarkToAccount(
-                    seriesUrl = item.seriesUrl,
-                    seriesId = item.id,
-                    remove = !nowSaved,
-                    context = getApplication()
-                )
-            }
-        }
         return nowSaved
     }
 
@@ -11588,16 +10976,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (removed) {
             persistManhwaSavedItems()
             scheduleAutoCloudSync()
-            if (com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn && item.seriesUrl.isNotBlank()) {
-                viewModelScope.launch(Dispatchers.IO) {
-                    com.example.network.ManhwaReadScraper.syncBookmarkToAccount(
-                        seriesUrl = item.seriesUrl,
-                        seriesId = item.id,
-                        remove = true,
-                        context = getApplication()
-                    )
-                }
-            }
         }
     }
 
@@ -18240,7 +17618,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadBookmarkedIds()
         loadSavedCatalogScenes()
         loadHistoryScenes()
-        com.example.network.OnlyhavenScraper.initialize(getApplication())
         loadSavedOnlyhavenCreators()
         loadSavedOnlyhavenPosts()
         loadSavedKanimeItems()
@@ -18252,12 +17629,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadSavedEKentaiItems()
         loadEKentaiReadingProgress()
         loadSupabaseSyncPrefs()
-        if (com.example.network.OnlyhavenScraper.getCurrentSession().isLoggedIn) {
-            syncOnlyhavenAccountBookmarks(silent = true)
-        }
-        if (com.example.network.ManhwaReadScraper.getCurrentAccountSession().isLoggedIn) {
-            refreshManhwaAccountBookmarks(silent = true)
-        }
         startPeriodicNotificationMonitor()
         startHomeNetworkRecoveryObserver()
         viewModelScope.launch {
